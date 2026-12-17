@@ -146,6 +146,7 @@ test('destroy aborts an in-flight constructor and cleans late acquisitions befor
 test('destroy waits for a pending constructor rejection before releasing resources', async () => {
   const gate = deferred();
   const entered = deferred();
+  const disposerEntered = deferred();
   const initializationError = new Error('scene construction failed');
   const events = [];
   let cleanupCount = 0;
@@ -153,6 +154,7 @@ test('destroy waits for a pending constructor rejection before releasing resourc
     async createScene({ defer }) {
       events.push('scene:constructor-entered');
       defer(() => {
+        disposerEntered.resolve();
         cleanupCount += 1;
         events.push('scene:disposed');
       });
@@ -181,9 +183,15 @@ test('destroy waits for a pending constructor rejection before releasing resourc
     },
   );
   assert.equal(app.getState().status, 'destroying');
-  // The destroy continuation was queued before this microtask and is now
-  // waiting on startup, rather than merely not having run yet.
-  await Promise.resolve();
+  // Both destroy() and cleanup() advance through promise microtasks. This
+  // event-loop barrier lets those jobs run without releasing the constructor.
+  const disposerOrTurn = await Promise.race([
+    disposerEntered.promise.then(() => 'disposer-entered'),
+    new Promise((resolve) =>
+      setImmediate(() => resolve('event-loop-turn-complete')),
+    ),
+  ]);
+  assert.equal(disposerOrTurn, 'event-loop-turn-complete');
   assert.equal(destroySettled, false);
   assert.equal(cleanupCount, 0);
   assert.deepEqual(events, ['scene:constructor-entered']);
