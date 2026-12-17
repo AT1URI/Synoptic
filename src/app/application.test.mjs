@@ -168,6 +168,30 @@ test('cleanup errors are reported after all remaining resources are attempted', 
   assert.equal(app.getState().status, 'failed');
 });
 
+test('awaits same-phase cleanup in reverse acquisition order', async () => {
+  const events = [];
+  const { app } = fixture({
+    createScene({ defer }) {
+      defer(() => events.push('release:base'));
+      defer(async () => {
+        events.push('release:dependent:start');
+        await Promise.resolve();
+        events.push('release:dependent:done');
+      });
+      return {};
+    },
+  });
+
+  await app.start();
+  await app.destroy();
+
+  assert.deepEqual(events, [
+    'release:dependent:start',
+    'release:dependent:done',
+    'release:base',
+  ]);
+});
+
 test('subscribers can destroy during startup without allowing the next constructor', async () => {
   const { app, events } = fixture();
   app.subscribe((state) => {
