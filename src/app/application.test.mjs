@@ -183,20 +183,24 @@ test('destroy waits for a pending constructor rejection before releasing resourc
     },
   );
   assert.equal(app.getState().status, 'destroying');
-  // Both destroy() and cleanup() advance through promise microtasks. This
-  // event-loop barrier lets those jobs run without releasing the constructor.
-  const disposerOrTurn = await Promise.race([
-    disposerEntered.promise.then(() => 'disposer-entered'),
-    new Promise((resolve) =>
-      setImmediate(() => resolve('event-loop-turn-complete')),
-    ),
-  ]);
-  assert.equal(disposerOrTurn, 'event-loop-turn-complete');
-  assert.equal(destroySettled, false);
-  assert.equal(cleanupCount, 0);
-  assert.deepEqual(events, ['scene:constructor-entered']);
+  try {
+    // Both destroy() and cleanup() advance through promise microtasks. This
+    // event-loop barrier lets those jobs run without releasing the constructor.
+    const disposerOrTurn = await Promise.race([
+      disposerEntered.promise.then(() => 'disposer-entered'),
+      new Promise((resolve) =>
+        setImmediate(() => resolve('event-loop-turn-complete')),
+      ),
+    ]);
+    assert.equal(disposerOrTurn, 'event-loop-turn-complete');
+    assert.equal(destroySettled, false);
+    assert.equal(cleanupCount, 0);
+    assert.deepEqual(events, ['scene:constructor-entered']);
+  } finally {
+    gate.resolve();
+    await Promise.allSettled([startFailure, destroying]);
+  }
 
-  gate.resolve();
   await startFailure;
   assert.deepEqual(await destroying, { status: 'resolved' });
 
