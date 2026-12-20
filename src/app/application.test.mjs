@@ -235,6 +235,45 @@ test('cleanup errors are reported after all remaining resources are attempted', 
   assert.equal(app.getState().status, 'failed');
 });
 
+test('async cleanup rejection is reported after remaining resources are released', async () => {
+  const { app, events } = fixture({
+    createTools({ defer }) {
+      defer(() => events.push('tools:base'));
+      defer(async () => {
+        events.push('tools:dependent:start');
+        await Promise.resolve();
+        events.push('tools:dependent:rejected');
+        throw new Error('async dispose failed');
+      });
+      return {};
+    },
+  });
+
+  await app.start();
+  await assert.rejects(app.destroy(), (error) => {
+    assert.ok(error instanceof AggregateError);
+    assert.equal(error.message, 'Application cleanup failed');
+    assert.deepEqual(
+      error.errors.map((failure) => failure.message),
+      ['async dispose failed'],
+    );
+    return true;
+  });
+
+  assert.deepEqual(events, [
+    'start:Scene',
+    'start:Controls',
+    'start:Data',
+    'tools:dependent:start',
+    'tools:dependent:rejected',
+    'tools:base',
+    'stop:Controls',
+    'stop:Data',
+    'stop:Scene',
+  ]);
+  assert.equal(app.getState().status, 'failed');
+});
+
 test('subscribers can destroy during startup without allowing the next constructor', async () => {
   const { app, events } = fixture();
   app.subscribe((state) => {
