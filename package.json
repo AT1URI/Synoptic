@@ -52,7 +52,7 @@
     "egm96-universal": "^1.1.1",
     "mgrs": "^2.2.0",
     "pbf": "^5.2.1",
-    "satellite.js": "^6.0.2"
+    "satellite.js": "^7.2.0"
   },
   "devDependencies": {
     "prettier": "3.10.3",
