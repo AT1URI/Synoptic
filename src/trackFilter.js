@@ -8,7 +8,14 @@ const RAD_TO_DEG = 180 / Math.PI;
  * Project geodetic (lat, lon, altM) into local East-North-Up tangent plane (meters)
  * relative to origin (originLat, originLon, originAltM).
  */
-export function geodeticToLocalEnu(lat, lon, altM, originLat, originLon, originAltM = 0) {
+export function geodeticToLocalEnu(
+  lat,
+  lon,
+  altM,
+  originLat,
+  originLon,
+  originAltM = 0,
+) {
   const dLat = (lat - originLat) * DEG_TO_RAD;
   let dLonDeg = lon - originLon;
   if (dLonDeg > 180) dLonDeg -= 360;
@@ -26,9 +33,19 @@ export function geodeticToLocalEnu(lat, lon, altM, originLat, originLon, originA
 /**
  * Invert local East-North-Up offsets (meters) back to geodetic (lat, lon, altM).
  */
-export function localEnuToGeodetic(east, north, up, originLat, originLon, originAltM = 0) {
+export function localEnuToGeodetic(
+  east,
+  north,
+  up,
+  originLat,
+  originLon,
+  originAltM = 0,
+) {
   const cosLat = Math.max(1e-6, Math.cos(originLat * DEG_TO_RAD));
-  const lat = Math.max(-90, Math.min(90, originLat + (north / EARTH_RADIUS_M) * RAD_TO_DEG));
+  const lat = Math.max(
+    -90,
+    Math.min(90, originLat + (north / EARTH_RADIUS_M) * RAD_TO_DEG),
+  );
   const rawLon = originLon + (east / (EARTH_RADIUS_M * cosLat)) * RAD_TO_DEG;
   const lon = ((((rawLon + 180) % 360) + 360) % 360) - 180;
   return {
@@ -59,11 +76,18 @@ export class AlphaBetaTrackFilter {
     maxSpeedMps = 1100,
     maxExtrapolationSec = 30,
   } = {}) {
-    this.alpha = Number.isFinite(alpha) ? Math.max(0.05, Math.min(1.0, alpha)) : 0.65;
-    this.beta = Number.isFinite(beta) ? Math.max(0.01, Math.min(1.0, beta)) : 0.25;
-    this.maxSpeedMps = Number.isFinite(maxSpeedMps) && maxSpeedMps > 0 ? maxSpeedMps : 1100;
+    this.alpha = Number.isFinite(alpha)
+      ? Math.max(0.05, Math.min(1.0, alpha))
+      : 0.65;
+    this.beta = Number.isFinite(beta)
+      ? Math.max(0.01, Math.min(1.0, beta))
+      : 0.25;
+    this.maxSpeedMps =
+      Number.isFinite(maxSpeedMps) && maxSpeedMps > 0 ? maxSpeedMps : 1100;
     this.maxExtrapolationSec =
-      Number.isFinite(maxExtrapolationSec) && maxExtrapolationSec > 0 ? maxExtrapolationSec : 30;
+      Number.isFinite(maxExtrapolationSec) && maxExtrapolationSec > 0
+        ? maxExtrapolationSec
+        : 30;
 
     this.initialized = false;
     this.origin = null;
@@ -86,7 +110,12 @@ export class AlphaBetaTrackFilter {
       lon < -180 ||
       lon > 180
     ) {
-      return { accepted: false, reason: 'invalid_coordinates', residualMeters: 0, state: this.getState() };
+      return {
+        accepted: false,
+        reason: 'invalid_coordinates',
+        residualMeters: 0,
+        state: this.getState(),
+      };
     }
 
     if (!this.initialized) {
@@ -96,12 +125,22 @@ export class AlphaBetaTrackFilter {
       this.lastTimestampMs = timestampMs;
       this.initialized = true;
       this.acceptedUpdates = 1;
-      return { accepted: true, reason: 'initialized', residualMeters: 0, state: this.getState() };
+      return {
+        accepted: true,
+        reason: 'initialized',
+        residualMeters: 0,
+        state: this.getState(),
+      };
     }
 
     const dtSec = (timestampMs - this.lastTimestampMs) / 1000;
     if (dtSec <= 0) {
-      return { accepted: false, reason: 'non_monotonic_timestamp', residualMeters: 0, state: this.getState() };
+      return {
+        accepted: false,
+        reason: 'non_monotonic_timestamp',
+        residualMeters: 0,
+        state: this.getState(),
+      };
     }
 
     const obs = geodeticToLocalEnu(
@@ -123,7 +162,8 @@ export class AlphaBetaTrackFilter {
     const residualMeters = Math.hypot(resE, resN, resU);
 
     // Kinematic plausibility gate against ADS-B multipath / coordinate teleportation
-    const impliedSpeedMps = Math.hypot(obs.east - this.pos.east, obs.north - this.pos.north) / dtSec;
+    const impliedSpeedMps =
+      Math.hypot(obs.east - this.pos.east, obs.north - this.pos.north) / dtSec;
     if (impliedSpeedMps > this.maxSpeedMps) {
       this.rejectedOutliers += 1;
       return {
@@ -169,7 +209,10 @@ export class AlphaBetaTrackFilter {
    */
   predictAt(targetTimestampMs) {
     if (!this.initialized || !Number.isFinite(targetTimestampMs)) return null;
-    const rawDtSec = Math.max(0, (targetTimestampMs - this.lastTimestampMs) / 1000);
+    const rawDtSec = Math.max(
+      0,
+      (targetTimestampMs - this.lastTimestampMs) / 1000,
+    );
     const dtSec = Math.min(this.maxExtrapolationSec, rawDtSec);
 
     const estE = this.pos.east + this.vel.east * dtSec;
@@ -188,7 +231,9 @@ export class AlphaBetaTrackFilter {
     const groundSpeedMps = Math.hypot(this.vel.east, this.vel.north);
     const headingDeg =
       groundSpeedMps > 0.1
-        ? normalizeHeading((Math.atan2(this.vel.east, this.vel.north) * RAD_TO_DEG))
+        ? normalizeHeading(
+            Math.atan2(this.vel.east, this.vel.north) * RAD_TO_DEG,
+          )
         : 0;
 
     return {

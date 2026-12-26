@@ -143,6 +143,73 @@ test('destroy aborts an in-flight constructor and cleans late acquisitions befor
   assert.deepEqual(events, ['late:released']);
 });
 
+test('destroy waits for a pending constructor rejection before releasing resources', async () => {
+  const gate = deferred();
+  const entered = deferred();
+  const disposerEntered = deferred();
+  const initializationError = new Error('scene construction failed');
+  const events = [];
+  let cleanupCount = 0;
+  const { app } = fixture({
+    async createScene({ defer }) {
+      events.push('scene:constructor-entered');
+      defer(() => {
+        disposerEntered.resolve();
+        cleanupCount += 1;
+        events.push('scene:disposed');
+      });
+      entered.resolve();
+      await gate.promise;
+      throw initializationError;
+    },
+  });
+
+  const starting = app.start();
+  const startFailure = assert.rejects(
+    starting,
+    (error) => error === initializationError,
+  );
+  await entered.promise;
+
+  let destroySettled = false;
+  const destroying = app.destroy().then(
+    () => {
+      destroySettled = true;
+      return { status: 'resolved' };
+    },
+    (error) => {
+      destroySettled = true;
+      return { status: 'rejected', error };
+    },
+  );
+  assert.equal(app.getState().status, 'destroying');
+  try {
+    // Both destroy() and cleanup() advance through promise microtasks. This
+    // event-loop barrier lets those jobs run without releasing the constructor.
+    const disposerOrTurn = await Promise.race([
+      disposerEntered.promise.then(() => 'disposer-entered'),
+      new Promise((resolve) =>
+        setImmediate(() => resolve('event-loop-turn-complete')),
+      ),
+    ]);
+    assert.equal(disposerOrTurn, 'event-loop-turn-complete');
+    assert.equal(destroySettled, false);
+    assert.equal(cleanupCount, 0);
+    assert.deepEqual(events, ['scene:constructor-entered']);
+  } finally {
+    gate.resolve();
+    await Promise.allSettled([startFailure, destroying]);
+  }
+
+  await startFailure;
+  assert.deepEqual(await destroying, { status: 'resolved' });
+
+  assert.equal(cleanupCount, 1);
+  assert.deepEqual(events, ['scene:constructor-entered', 'scene:disposed']);
+  assert.equal(app.getState().status, 'destroyed');
+  assert.deepEqual(app.getComponents(), {});
+});
+
 test('cleanup errors are reported after all remaining resources are attempted', async () => {
   const { app, events } = fixture({
     createTools({ defer }) {
@@ -168,6 +235,55 @@ test('cleanup errors are reported after all remaining resources are attempted', 
   assert.equal(app.getState().status, 'failed');
 });
 
+test('async cleanup rejection is reported after remaining resources are released', async () => {
+  const { app, events } = fixture({
+    createTools({ defer }) {
+      defer(() => events.push('tools:base'));
+      defer(async () => {
+        events.push('tools:dependent:start');
+        await Promise.resolve();
+        events.push('tools:dependent:rejected');
+        throw new Error('async dispose failed');
+      });
+      return {};
+    },
+  });
+
+  await app.start();
+  await assert.rejects(app.destroy(), (error) => {
+    assert.ok(error instanceof AggregateError);
+    assert.equal(error.message, 'Application cleanup failed');
+    assert.deepEqual(
+      error.errors.map((failure) => failure.message),
+      ['async dispose failed'],
+    );
+    return true;
+  });
+
+  assert.deepEqual(events, [
+    'start:Scene',
+    'start:Controls',
+    'start:Data',
+    'tools:dependent:start',
+    'tools:dependent:rejected',
+    'tools:base',
+    'stop:Controls',
+    'stop:Data',
+    'stop:Scene',
+  ]);
+  assert.equal(app.getState().status, 'failed');
+});
+
+test('subscribers can destroy during startup without allowing the next constructor', async () => {
+  const { app, events } = fixture();
+  app.subscribe((state) => {
+    if (state.phase === 'controls') void app.destroy();
+  });
+  await assert.rejects(app.start(), { name: 'AbortError' });
+  await app.destroy();
+  assert.deepEqual(events, ['start:Scene', 'stop:Scene']);
+});
+
 test('awaits same-phase cleanup in reverse acquisition order', async () => {
   const events = [];
   const { app } = fixture({
@@ -190,16 +306,6 @@ test('awaits same-phase cleanup in reverse acquisition order', async () => {
     'release:dependent:done',
     'release:base',
   ]);
-});
-
-test('subscribers can destroy during startup without allowing the next constructor', async () => {
-  const { app, events } = fixture();
-  app.subscribe((state) => {
-    if (state.phase === 'controls') void app.destroy();
-  });
-  await assert.rejects(app.start(), { name: 'AbortError' });
-  await app.destroy();
-  assert.deepEqual(events, ['start:Scene', 'stop:Scene']);
 });
 
 test('destroy during ready notification rejects startup and tears everything down', async () => {
