@@ -224,7 +224,8 @@ export function trueAirspeedToMach(speedKt, tempC = 15) {
 
 /** Compute flight/glide path angle in degrees given vertical speed in feet per minute and ground speed in knots. */
 export function glidePathAngleDeg(verticalSpeedFpm, groundSpeedKt) {
-  if (!Number.isFinite(verticalSpeedFpm) || !Number.isFinite(groundSpeedKt)) return null;
+  if (!Number.isFinite(verticalSpeedFpm) || !Number.isFinite(groundSpeedKt))
+    return null;
   if (groundSpeedKt <= 0) return null;
   const vertSpeedMps = verticalSpeedFpm * 0.00508;
   const groundSpeedMps = groundSpeedKt * 0.5144444444444445;
@@ -252,7 +253,8 @@ export function crosswindComponents(windSpeedKt, windDirectionDeg, headingDeg) {
 
 /** Compute pressure altitude in feet given indicated altitude and altimeter barometric pressure setting in inHg. */
 export function pressureAltitudeFt(indicatedAltitudeFt, altimeterInHg = 29.92) {
-  if (!Number.isFinite(indicatedAltitudeFt) || !Number.isFinite(altimeterInHg)) return null;
+  if (!Number.isFinite(indicatedAltitudeFt) || !Number.isFinite(altimeterInHg))
+    return null;
   if (altimeterInHg <= 0) return null;
   const pa = indicatedAltitudeFt + (29.92126 - altimeterInHg) * 1000;
   return cleanPrecision(pa, 1);
@@ -291,7 +293,8 @@ export function isaPressureHpa(altitudeFt) {
 
 /** Convert Mach number to True Airspeed (TAS) in knots at a given altitude in feet using ISA temperature. */
 export function trueAirspeedFromMach(mach, altitudeFt = 0) {
-  if (!Number.isFinite(mach) || !Number.isFinite(altitudeFt) || mach < 0) return null;
+  if (!Number.isFinite(mach) || !Number.isFinite(altitudeFt) || mach < 0)
+    return null;
   const tempC = isaTemperatureCelsius(altitudeFt);
   if (tempC == null) return null;
   const tempK = tempC + 273.15;
@@ -302,7 +305,8 @@ export function trueAirspeedFromMach(mach, altitudeFt = 0) {
 
 /** Convert altitude in feet to an ICAO Flight Level code string if at or above transition altitude. */
 export function altitudeFtToFlightLevel(altitudeFt, transitionAltFt = 18000) {
-  if (!Number.isFinite(altitudeFt) || !Number.isFinite(transitionAltFt)) return null;
+  if (!Number.isFinite(altitudeFt) || !Number.isFinite(transitionAltFt))
+    return null;
   if (altitudeFt < transitionAltFt) return null;
   const flNum = Math.round(altitudeFt / 100);
   const flStr = String(Math.max(0, flNum)).padStart(3, '0');
@@ -312,7 +316,10 @@ export function altitudeFtToFlightLevel(altitudeFt, transitionAltFt = 18000) {
 /** Parse an ICAO Flight Level string (e.g. 'FL350', 'fl080') into standard numeric pressure altitude in feet. */
 export function flightLevelToAltitudeFt(flightLevelStr) {
   if (typeof flightLevelStr !== 'string') return null;
-  const match = flightLevelStr.trim().toUpperCase().match(/^FL(\d{2,3})$/);
+  const match = flightLevelStr
+    .trim()
+    .toUpperCase()
+    .match(/^FL(\d{2,3})$/);
   if (!match) return null;
   const flNum = parseInt(match[1], 10);
   if (Number.isNaN(flNum)) return null;
@@ -504,9 +511,13 @@ export function distanceBetweenCoordinates(fromLat, fromLon, toLat, toLon) {
   const Δφ = ((toLat - fromLat) * Math.PI) / 180;
   const Δλ = ((toLon - fromLon) * Math.PI) / 180;
   const a =
-    Math.sin(Δφ / 2) ** 2 +
-    Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ / 2) ** 2;
-  const c = 2 * Math.atan2(Math.sqrt(Math.max(0, Math.min(1, a))), Math.sqrt(Math.max(0, 1 - a)));
+    Math.sin(Δφ / 2) ** 2 + Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ / 2) ** 2;
+  const c =
+    2 *
+    Math.atan2(
+      Math.sqrt(Math.max(0, Math.min(1, a))),
+      Math.sqrt(Math.max(0, 1 - a)),
+    );
   return cleanPrecision(R * c, 2);
 }
 
@@ -539,7 +550,7 @@ export function midpointCoordinates(fromLat, fromLon, toLat, toLon) {
   );
   const λ3 = (fromLon * Math.PI) / 180 + Math.atan2(By, Math.cos(φ1) + Bx);
   const latDeg = cleanPrecision((φ3 * 180) / Math.PI, 6);
-  const lonDeg = cleanPrecision(((((λ3 * 180) / Math.PI + 540) % 360) - 180), 6);
+  const lonDeg = cleanPrecision((((λ3 * 180) / Math.PI + 540) % 360) - 180, 6);
   return { lat: latDeg, lon: lonDeg };
 }
 
@@ -549,21 +560,23 @@ export function midpointCoordinates(fromLat, fromLon, toLat, toLon) {
  */
 export function destinationCoordinate(lat, lon, distanceM, bearingDeg) {
   if (![lat, lon, distanceM, bearingDeg].every(Number.isFinite)) return null;
-  if (lat < -90 || lat > 90 || lon < -180 || lon > 180 || distanceM < 0) return null;
+  if (lat < -90 || lat > 90 || lon < -180 || lon > 180 || distanceM < 0)
+    return null;
   const R = 6371000;
   const δ = distanceM / R;
   const θ = (normalizeHeading(bearingDeg) * Math.PI) / 180;
   const φ1 = (lat * Math.PI) / 180;
   const λ1 = (lon * Math.PI) / 180;
 
-  const sinφ2 = Math.sin(φ1) * Math.cos(δ) + Math.cos(φ1) * Math.sin(δ) * Math.cos(θ);
+  const sinφ2 =
+    Math.sin(φ1) * Math.cos(δ) + Math.cos(φ1) * Math.sin(δ) * Math.cos(θ);
   const φ2 = Math.asin(Math.max(-1, Math.min(1, sinφ2)));
   const y = Math.sin(θ) * Math.sin(δ) * Math.cos(φ1);
   const x = Math.cos(δ) - Math.sin(φ1) * Math.sin(φ2);
   const λ2 = λ1 + Math.atan2(y, x);
 
   const latDeg = cleanPrecision((φ2 * 180) / Math.PI, 6);
-  const lonDeg = cleanPrecision(((((λ2 * 180) / Math.PI + 540) % 360) - 180), 6);
+  const lonDeg = cleanPrecision((((λ2 * 180) / Math.PI + 540) % 360) - 180, 6);
   return { lat: latDeg, lon: lonDeg };
 }
 
